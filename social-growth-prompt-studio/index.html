@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Social Growth Prompt Studio</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <a class="brand" href="#" aria-label="Social Growth Prompt Studio">
+          <span class="brand-mark" aria-hidden="true">SG</span>
+          <span>
+            <span class="brand-title">Social Growth Prompt Studio</span>
+            <span class="brand-subtitle">Platform-native content briefs</span>
+          </span>
+        </a>
+
+        <div class="top-actions">
+          <button class="ghost-btn" id="sampleBtn" type="button">
+            <svg aria-hidden="true" viewBox="0 0 24 24">
+              <path d="M12 3v18M5 7h10a4 4 0 0 1 0 8H5z" />
+            </svg>
+            Sample
+          </button>
+          <button class="icon-btn" id="resetBtn" type="button" title="Reset form" aria-label="Reset form">
+            <svg aria-hidden="true" viewBox="0 0 24 24">
+              <path d="M3 12a9 9 0 1 0 3-6.7M3 4v6h6" />
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <main class="workspace">
+        <section class="input-panel" aria-label="Content brief inputs">
+          <form id="briefForm" autocomplete="off">
+            <div class="panel-heading">
+              <h1>Brief Builder</h1>
+              <button class="primary-btn" id="generateBtn" type="submit">
+                <svg aria-hidden="true" viewBox="0 0 24 24">
+                  <path d="M13 3 4 14h7l-1 7 9-11h-7z" />
+                </svg>
+                Generate
+              </button>
+            </div>
+
+            <fieldset>
+              <legend>App Context</legend>
+              <label>
+                App name
+                <input id="appName" name="appName" placeholder="ContextPilot" />
+              </label>
+              <label>
+                Description
+                <textarea id="description" name="description" rows="3" placeholder="What it does, who it is for, and the problem it solves."></textarea>
+              </label>
+              <div class="split-row">
+                <label>
+                  Feature
+                  <input id="featureSeed" placeholder="Smart queue" />
+                </label>
+                <label>
+                  Benefit
+                  <input id="benefitSeed" placeholder="cuts planning time" />
+                </label>
+                <button class="icon-btn add-btn" id="addFeatureBtn" type="button" title="Add feature" aria-label="Add feature">
+                  <svg aria-hidden="true" viewBox="0 0 24 24">
+                    <path d="M12 5v14M5 12h14" />
+                  </svg>
+                </button>
+              </div>
+              <div class="feature-list" id="featureList" aria-label="Features and benefits"></div>
+            </fieldset>
+
+            <fieldset>
+              <legend>Audience</legend>
+              <label>
+                Target audience
+                <textarea id="audience" name="audience" rows="4" placeholder="Who they are, what frustrates them, what they value, and what they are skeptical of."></textarea>
+              </label>
+              <label>
+                Brand voice
+                <textarea id="voice" name="voice" rows="3" placeholder="Direct, warm, slightly witty, never corporate."></textarea>
+              </label>
+            </fieldset>
+
+            <fieldset>
+              <legend>Output Request</legend>
+              <div class="platform-grid" role="group" aria-label="Platforms">
+                <button class="platform-chip is-selected" type="button" data-platform="reddit">Reddit</button>
+                <button class="platform-chip is-selected" type="button" data-platform="linkedin">LinkedIn</button>
+                <button class="platform-chip is-selected" type="button" data-platform="reel">Instagram Reel</button>
+                <button class="platform-chip" type="button" data-platform="tiktok">TikTok</button>
+                <button class="platform-chip" type="button" data-platform="x">X Thread</button>
+                <button class="platform-chip" type="button" data-platform="threads">Threads</button>
+              </div>
+              <label>
+                Content goal
+                <textarea id="goal" name="goal" rows="3" placeholder="Show how the app saves 10 hours/week without making it feel like a claim."></textarea>
+              </label>
+              <label>
+                Angle or hook
+                <input id="angle" name="angle" placeholder="Tell it as the story of a founder who nearly quit before finding a system." />
+              </label>
+              <label>
+                Format requirements
+                <textarea id="format" name="format" rows="3" placeholder="Reddit: conversational post, no headers. LinkedIn: short punchy paragraphs. Reel: 45-60 sec script with on-screen text cues."></textarea>
+              </label>
+              <div class="settings-row">
+                <label>
+                  Soft CTA
+                  <select id="cta" name="cta">
+                    <option>what is your take?</option>
+                    <option>DM me</option>
+                    <option>link in bio</option>
+                    <option>try it free [link]</option>
+                  </select>
+                </label>
+                <label class="switch-row">
+                  <input id="promo" type="checkbox" />
+                  <span>Promotional disclosure</span>
+                </label>
+              </div>
+            </fieldset>
+
+            <fieldset>
+              <legend>Content Rules</legend>
+              <div class="rules-grid" id="rulesGrid"></div>
+            </fieldset>
+          </form>
+        </section>
+
+        <section class="output-panel" aria-label="Generated output">
+          <div class="output-header">
+            <div>
+              <p class="eyebrow">Generated Workspace</p>
+              <h2 id="outputTitle">Strategist prompt</h2>
+            </div>
+            <div class="output-actions">
+              <button class="icon-btn" id="copyBtn" type="button" title="Copy current output" aria-label="Copy current output">
+                <svg aria-hidden="true" viewBox="0 0 24 24">
+                  <path d="M8 8h10v12H8zM6 16H4V4h12v2" />
+                </svg>
+              </button>
+              <button class="icon-btn" id="downloadBtn" type="button" title="Download markdown" aria-label="Download markdown">
+                <svg aria-hidden="true" viewBox="0 0 24 24">
+                  <path d="M12 3v12M7 10l5 5 5-5M5 21h14" />
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="tabs" role="tablist" aria-label="Output views">
+            <button class="tab is-active" type="button" data-tab="prompt" role="tab" aria-selected="true">Prompt</button>
+            <button class="tab" type="button" data-tab="brief" role="tab" aria-selected="false">Brief</button>
+            <button class="tab" type="button" data-tab="drafts" role="tab" aria-selected="false">Drafts</button>
+          </div>
+
+          <div class="output-view is-active" id="promptView" data-view="prompt">
+            <textarea id="promptOutput" spellcheck="false"></textarea>
+          </div>
+
+          <div class="output-view" id="briefView" data-view="brief">
+            <div class="brief-grid" id="briefGrid"></div>
+          </div>
+
+          <div class="output-view" id="draftView" data-view="drafts">
+            <div class="draft-stack" id="draftStack"></div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    <script src="app.js"></script>
+  </body>
+</html>

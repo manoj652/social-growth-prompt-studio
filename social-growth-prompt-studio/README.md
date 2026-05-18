@@ -1,0 +1,14 @@
+# Social Growth Prompt Studio
+
+A static web app for turning a structured product brief into platform-native social content prompts, briefs, and draft starters.
+
+## What it does
+
+- Builds a reusable strategist prompt from app context, audience, voice, platform, goal, angle, and content rules.
+- Generates platform-specific hook logic, A/B opening lines, and posting-time guidance.
+- Produces draft starters for Reddit, LinkedIn, Instagram Reels, TikTok, X, and Threads.
+- Supports copy-to-clipboard, markdown export, sample data, reset, and local autosave.
+
+## Run
+
+Open `index.html` in a browser. No build step or external dependency is required.

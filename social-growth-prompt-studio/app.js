@@ -1,0 +1,653 @@
+const rules = [
+  "Write like a human, not a marketer.",
+  "Lead with insight, story, or tension.",
+  "Use soft CTAs only.",
+  "Match platform culture precisely.",
+  "Optimize for conversation.",
+  "Use emojis only when useful.",
+  "No hard selling or fake urgency.",
+  "Disclose promotion when required."
+];
+
+const platformProfiles = {
+  reddit: {
+    label: "Reddit",
+    style: "conversational, specific, no pitch energy, no hashtags",
+    hookWhy: "Reddit rewards earned context and lived-in details, so the hook starts with tension before the app appears.",
+    bestTime: "Tuesday to Thursday, late morning in the target community's time zone.",
+    format: "A plain-language community post that feels useful even if nobody clicks.",
+    draft: buildRedditDraft
+  },
+  linkedin: {
+    label: "LinkedIn",
+    style: "short paragraphs, concrete work stakes, practical takeaway",
+    hookWhy: "LinkedIn performs when the first line names a familiar work problem and gives people a reason to add their own take.",
+    bestTime: "Tuesday to Thursday, 8-10 AM local time.",
+    format: "Punchy paragraphs with a point of view and a soft question.",
+    draft: buildLinkedInDraft
+  },
+  reel: {
+    label: "Instagram Reel",
+    style: "visual beats, tight script, on-screen text cues, minimal caption",
+    hookWhy: "Reels need instant recognition, so the opening frames make the pain visible before the product is named.",
+    bestTime: "Tuesday or Wednesday, 11 AM-1 PM or 7-9 PM local time.",
+    format: "45-60 second script with on-screen text and caption.",
+    draft: buildReelDraft
+  },
+  tiktok: {
+    label: "TikTok",
+    style: "native, fast, candid, visual proof over polished claims",
+    hookWhy: "TikTok favors direct pattern interrupts and credible specifics over brand-safe explanation.",
+    bestTime: "Tuesday to Thursday, evening local time.",
+    format: "30-45 second script with quick cuts and a comment prompt.",
+    draft: buildTikTokDraft
+  },
+  x: {
+    label: "X Thread",
+    style: "sharp opening, compressed insight, threadable steps",
+    hookWhy: "X needs a dense first line that can stand alone and still invite replies.",
+    bestTime: "Monday to Thursday, 9 AM-12 PM local time.",
+    format: "Short thread with one idea per post.",
+    draft: buildXDraft
+  },
+  threads: {
+    label: "Threads",
+    style: "casual, conversational, lighter than LinkedIn, less combative than X",
+    hookWhy: "Threads works best when the post sounds like a real observation someone would reply to from experience.",
+    bestTime: "Weekdays, late morning or early evening local time.",
+    format: "Short post with a gentle debate starter.",
+    draft: buildThreadsDraft
+  }
+};
+
+const sampleState = {
+  appName: "ContextPilot",
+  description: "ContextPilot helps solo founders and tiny SaaS teams turn scattered product updates, customer notes, and wins into platform-native social content without opening six different tools.",
+  features: [
+    { feature: "Signal inbox", benefit: "turns customer quotes and product wins into usable post angles" },
+    { feature: "Platform brief builder", benefit: "keeps Reddit, LinkedIn, and Reels from sounding like the same ad" },
+    { feature: "Voice guardrails", benefit: "keeps posts direct, warm, and free of AI hype" }
+  ],
+  audience: "Solo founders and 2-5 person remote SaaS teams, aged 28-42, drowning in context switching between product, support, and content. They value speed, simplicity, and ROI. They are skeptical of AI hype but respond to concrete saved time and sharper messaging.",
+  voice: "Direct, warm, and slightly witty, like a sharp colleague who skips the fluff. Never corporate. Never hype. Sounds like someone who uses the product daily.",
+  platforms: ["reddit", "linkedin", "reel"],
+  goal: "Show how the app saves 10 hours a week by turning existing work into useful content, and make the claim feel real and earned.",
+  angle: "Tell it as the story of a founder who almost quit posting because every platform punished copy-paste content.",
+  format: "Reddit: conversational post, no headers. LinkedIn: short punchy paragraphs, no bullet walls. Reel: 45-60 sec script with on-screen text cues.",
+  cta: "what is your take?",
+  promo: true,
+  enabledRules: [...rules]
+};
+
+const emptyState = {
+  appName: "",
+  description: "",
+  features: [],
+  audience: "",
+  voice: "",
+  platforms: ["reddit", "linkedin", "reel"],
+  goal: "",
+  angle: "",
+  format: "",
+  cta: "what is your take?",
+  promo: false,
+  enabledRules: [...rules]
+};
+
+const storageKey = "socialGrowthPromptStudio:v1";
+const form = document.querySelector("#briefForm");
+const featureList = document.querySelector("#featureList");
+const rulesGrid = document.querySelector("#rulesGrid");
+const promptOutput = document.querySelector("#promptOutput");
+const briefGrid = document.querySelector("#briefGrid");
+const draftStack = document.querySelector("#draftStack");
+const toast = document.querySelector("#toast");
+const outputTitle = document.querySelector("#outputTitle");
+
+let state = loadState();
+let activeTab = "prompt";
+
+init();
+
+function init() {
+  renderRules();
+  applyState(state);
+  renderFeatures();
+  generate();
+  bindEvents();
+}
+
+function bindEvents() {
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    syncStateFromForm();
+    generate();
+    showToast("Brief generated");
+  });
+
+  form.addEventListener("input", () => {
+    syncStateFromForm();
+    saveState();
+  });
+
+  document.querySelector("#addFeatureBtn").addEventListener("click", addFeature);
+  document.querySelector("#sampleBtn").addEventListener("click", () => {
+    state = structuredClone(sampleState);
+    applyState(state);
+    renderFeatures();
+    generate();
+    saveState();
+    showToast("Sample loaded");
+  });
+
+  document.querySelector("#resetBtn").addEventListener("click", () => {
+    state = structuredClone(emptyState);
+    applyState(state);
+    renderFeatures();
+    generate();
+    saveState();
+    showToast("Form reset");
+  });
+
+  document.querySelectorAll(".platform-chip").forEach((button) => {
+    button.addEventListener("click", () => {
+      button.classList.toggle("is-selected");
+      syncStateFromForm();
+      generate();
+      saveState();
+    });
+  });
+
+  document.querySelectorAll(".tab").forEach((button) => {
+    button.addEventListener("click", () => setActiveTab(button.dataset.tab));
+  });
+
+  document.querySelector("#copyBtn").addEventListener("click", copyCurrentOutput);
+  document.querySelector("#downloadBtn").addEventListener("click", downloadMarkdown);
+}
+
+function renderRules() {
+  rulesGrid.innerHTML = "";
+  rules.forEach((rule) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "rule-chip is-selected";
+    button.textContent = rule.replace(/\.$/, "");
+    button.dataset.rule = rule;
+    button.addEventListener("click", () => {
+      button.classList.toggle("is-selected");
+      syncStateFromForm();
+      generate();
+      saveState();
+    });
+    rulesGrid.appendChild(button);
+  });
+}
+
+function applyState(nextState) {
+  document.querySelector("#appName").value = nextState.appName || "";
+  document.querySelector("#description").value = nextState.description || "";
+  document.querySelector("#audience").value = nextState.audience || "";
+  document.querySelector("#voice").value = nextState.voice || "";
+  document.querySelector("#goal").value = nextState.goal || "";
+  document.querySelector("#angle").value = nextState.angle || "";
+  document.querySelector("#format").value = nextState.format || "";
+  document.querySelector("#cta").value = nextState.cta || emptyState.cta;
+  document.querySelector("#promo").checked = Boolean(nextState.promo);
+  document.querySelector("#featureSeed").value = "";
+  document.querySelector("#benefitSeed").value = "";
+
+  document.querySelectorAll(".platform-chip").forEach((button) => {
+    button.classList.toggle("is-selected", nextState.platforms.includes(button.dataset.platform));
+  });
+
+  document.querySelectorAll(".rule-chip").forEach((button) => {
+    button.classList.toggle("is-selected", nextState.enabledRules.includes(button.dataset.rule));
+  });
+}
+
+function renderFeatures() {
+  featureList.innerHTML = "";
+
+  if (!state.features.length) {
+    const empty = document.createElement("p");
+    empty.className = "feature-item";
+    empty.textContent = "Add 2-3 feature and benefit pairs.";
+    featureList.appendChild(empty);
+    return;
+  }
+
+  state.features.forEach((item, index) => {
+    const row = document.createElement("div");
+    row.className = "feature-item";
+
+    const text = document.createElement("span");
+    text.textContent = `${item.feature}: ${item.benefit}`;
+
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "icon-btn remove-btn";
+    remove.title = "Remove feature";
+    remove.setAttribute("aria-label", "Remove feature");
+    remove.innerHTML = `<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14" /></svg>`;
+    remove.addEventListener("click", () => {
+      state.features.splice(index, 1);
+      renderFeatures();
+      generate();
+      saveState();
+    });
+
+    row.append(text, remove);
+    featureList.appendChild(row);
+  });
+}
+
+function addFeature() {
+  const feature = document.querySelector("#featureSeed").value.trim();
+  const benefit = document.querySelector("#benefitSeed").value.trim();
+
+  if (!feature || !benefit) {
+    showToast("Add both a feature and a benefit");
+    return;
+  }
+
+  syncStateFromForm();
+  state.features.push({ feature, benefit });
+  document.querySelector("#featureSeed").value = "";
+  document.querySelector("#benefitSeed").value = "";
+  renderFeatures();
+  generate();
+  saveState();
+}
+
+function syncStateFromForm() {
+  state.appName = document.querySelector("#appName").value.trim();
+  state.description = document.querySelector("#description").value.trim();
+  state.audience = document.querySelector("#audience").value.trim();
+  state.voice = document.querySelector("#voice").value.trim();
+  state.goal = document.querySelector("#goal").value.trim();
+  state.angle = document.querySelector("#angle").value.trim();
+  state.format = document.querySelector("#format").value.trim();
+  state.cta = document.querySelector("#cta").value;
+  state.promo = document.querySelector("#promo").checked;
+  state.platforms = [...document.querySelectorAll(".platform-chip.is-selected")].map((button) => button.dataset.platform);
+  state.enabledRules = [...document.querySelectorAll(".rule-chip.is-selected")].map((button) => button.dataset.rule);
+
+  if (!state.platforms.length) {
+    state.platforms = ["linkedin"];
+    document.querySelector('[data-platform="linkedin"]').classList.add("is-selected");
+  }
+}
+
+function generate() {
+  syncStateFromForm();
+  const prompt = buildPrompt(state);
+  promptOutput.value = prompt;
+  renderBrief(state);
+  renderDrafts(state);
+}
+
+function buildPrompt(data) {
+  const appName = data.appName || "[App Name]";
+  const featureLines = data.features.length
+    ? data.features.map((item) => `  - ${item.feature}: ${item.benefit}`).join("\n")
+    : "  - [Feature 1 + user benefit]\n  - [Feature 2 + user benefit]\n  - [Feature 3 + user benefit]";
+
+  const ruleLines = data.enabledRules.map((rule, index) => `${index + 1}. ${rule}`).join("\n");
+  const platforms = data.platforms.map((key) => platformProfiles[key].label).join(" + ") || "[Platform(s)]";
+  const disclosure = data.promo ? "\nDisclosure: Treat this as promotional content where platform rules require it." : "";
+
+  return `You are an expert Organic Social Media Growth Strategist and Copywriter with 10+ years of experience marketing SaaS products and consumer apps. You specialize in platform-native, human-first content that builds genuine engagement, not vanity metrics.
+
+---
+
+APP CONTEXT
+Name: ${appName}
+Description: ${data.description || "[1-2 sentences. What it does, who it is for, and the core problem it solves.]"}
+
+Key Features/Benefits:
+${featureLines}
+
+---
+
+TARGET AUDIENCE
+${data.audience || "[Be specific. Include frustrations, what they value, what signals resonate, and what they are skeptical about.]"}
+
+---
+
+BRAND VOICE
+${data.voice || "[Direct, warm, and slightly witty. Never corporate. Never hype. Sounds like a real person who uses the product daily.]"}
+
+---
+
+NON-NEGOTIABLE CONTENT RULES
+${ruleLines || "1. Write like a human, not a marketer."}
+${disclosure}
+
+---
+
+OUTPUT REQUEST
+Platform(s): ${platforms}
+Content goal: ${data.goal || "[Content goal]"}
+Angle/hook: ${data.angle || "[Optional angle or story]"}
+Format requirements: ${data.format || "[Optional platform-specific format requirements]"}
+Soft CTA: ${data.cta}
+
+For each piece of content, also provide:
+- Why this hook works for this platform
+- One A/B variant headline or opening line to test
+- Best time/day to post, using general best practice`;
+}
+
+function renderBrief(data) {
+  briefGrid.innerHTML = "";
+
+  data.platforms.forEach((key) => {
+    const profile = platformProfiles[key];
+    const card = document.createElement("article");
+    card.className = "brief-card";
+
+    card.innerHTML = `
+      <h3>${profile.label}</h3>
+      <dl>
+        <div>
+          <dt>Native Shape</dt>
+          <dd>${profile.format}</dd>
+        </div>
+        <div>
+          <dt>Hook Logic</dt>
+          <dd>${profile.hookWhy}</dd>
+        </div>
+        <div>
+          <dt>A/B Opener</dt>
+          <dd>${escapeHTML(buildABVariant(data, key))}</dd>
+        </div>
+        <div>
+          <dt>Best Time</dt>
+          <dd>${profile.bestTime}</dd>
+        </div>
+      </dl>
+    `;
+    briefGrid.appendChild(card);
+  });
+}
+
+function renderDrafts(data) {
+  draftStack.innerHTML = "";
+
+  data.platforms.forEach((key) => {
+    const profile = platformProfiles[key];
+    const article = document.createElement("article");
+    article.className = "draft-card";
+
+    const title = document.createElement("h3");
+    title.textContent = `${profile.label} draft starter`;
+
+    const pre = document.createElement("pre");
+    pre.textContent = profile.draft(data);
+
+    article.append(title, pre);
+    draftStack.appendChild(article);
+  });
+}
+
+function buildABVariant(data, key) {
+  const name = data.appName || "the app";
+  const goal = data.goal || "make content feel less forced";
+
+  const variants = {
+    reddit: `I thought posting more would fix our growth problem. It mostly made our posts worse.`,
+    linkedin: `Most founders do not have a content problem. They have a context-switching problem.`,
+    reel: `POV: your best social posts are already hiding in yesterday's customer calls.`,
+    tiktok: `Nobody tells solo founders that "just post daily" can quietly wreck your week.`,
+    x: `The fastest way to sound generic on social: paste the same post into every platform.`,
+    threads: `Small-team content gets easier when you stop treating every post like a campaign.`
+  };
+
+  if (data.angle) {
+    return `${variants[key]} Test against: "${shorten(data.angle, 96)}"`;
+  }
+
+  return `${variants[key]} Test against: "${name} helps teams ${shorten(goal, 86).toLowerCase()}."`;
+}
+
+function buildRedditDraft(data) {
+  return `I used to think the fix was posting more often.
+
+The actual problem was that every platform wanted a different version of the same idea. A useful LinkedIn post felt too polished for Reddit. A Reddit post had too much context for a Reel. So the team would rewrite everything from scratch, then give up halfway through the week.
+
+${nameLine(data)} helps by turning the messy source material we already have into a platform-specific brief first: audience tension, 2-3 useful benefits, voice guardrails, and a soft CTA.
+
+It is less "make me content" and more "do not let me sound like a marketer."
+
+${data.cta}`;
+}
+
+function buildLinkedInDraft(data) {
+  return `Most tiny teams do not run out of ideas.
+
+They run out of clean handoffs between the work they are already doing and the content they are trying to publish.
+
+Customer quote in Slack.
+Feature win in Linear.
+Founder thought in a notes app.
+Three platforms asking for three different tones.
+
+${nameLine(data)} gives that mess a shape before anyone writes: audience, tension, platform norms, benefits, and voice rules.
+
+The useful part is not posting more.
+
+It is making each post feel like it belongs where it lands.
+
+${data.cta}`;
+}
+
+function buildReelDraft(data) {
+  return `0-3 sec on-screen text: "Your content is not missing ideas. It is missing context."
+
+3-12 sec: Show scattered notes, customer quotes, and product updates.
+Voiceover: "This is where most small-team content actually starts."
+
+12-28 sec: Show the same idea split into Reddit, LinkedIn, and Reel angles.
+Voiceover: "The mistake is pasting one post everywhere and wondering why it feels off."
+
+28-45 sec: Show ${data.appName || "the app"} building a platform-native brief.
+Voiceover: "Start with the audience tension, pick 2-3 benefits, then write for the room you are in."
+
+Caption: ${softCaption(data)}`;
+}
+
+function buildTikTokDraft(data) {
+  return `Hook: "If you are a solo founder, daily posting might be stealing more time than it gives back."
+
+Cut 1: Open the messy source material: notes, support wins, product updates.
+Cut 2: Show what happens when one idea gets pasted into every platform.
+Cut 3: Show the brief: tension, audience, benefits, voice, CTA.
+Cut 4: Name the shift: write for the platform first, product second.
+
+Close: ${data.cta}`;
+}
+
+function buildXDraft(data) {
+  return `1/ The easiest way to make useful product content sound generic:
+
+Write one post.
+Paste it everywhere.
+
+2/ Reddit wants context.
+LinkedIn wants a work insight.
+Reels want a visible moment.
+
+Same idea, different room.
+
+3/ ${nameLine(data)} starts with the brief:
+- audience tension
+- 2-3 benefits
+- voice rules
+- platform format
+- soft CTA
+
+4/ Better content does not always start with a better sentence.
+
+Sometimes it starts with a better constraint.
+
+${data.cta}`;
+}
+
+function buildThreadsDraft(data) {
+  return `The more I work on small-team content, the more I think "post more" is usually the wrong advice.
+
+The better move is: take one real thing that happened this week and reshape it for the room.
+
+Reddit needs context.
+LinkedIn needs a work insight.
+Reels need something people can see quickly.
+
+That is the job ${data.appName || "this app"} is built around.
+
+${data.cta}`;
+}
+
+function nameLine(data) {
+  return data.appName ? `${data.appName}` : "The app";
+}
+
+function softCaption(data) {
+  const app = data.appName || "the app";
+  return `${app} turns product context into platform-native content briefs. ${data.cta}`;
+}
+
+function shorten(text, maxLength) {
+  if (text.length <= maxLength) {
+    return text;
+  }
+  return `${text.slice(0, maxLength - 3).trim()}...`;
+}
+
+function escapeHTML(value) {
+  return value.replace(/[&<>"']/g, (character) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    "\"": "&quot;",
+    "'": "&#039;"
+  })[character]);
+}
+
+function setActiveTab(tab) {
+  activeTab = tab;
+  document.querySelectorAll(".tab").forEach((button) => {
+    const selected = button.dataset.tab === tab;
+    button.classList.toggle("is-active", selected);
+    button.setAttribute("aria-selected", String(selected));
+  });
+
+  document.querySelectorAll(".output-view").forEach((view) => {
+    view.classList.toggle("is-active", view.dataset.view === tab);
+  });
+
+  const titles = {
+    prompt: "Strategist prompt",
+    brief: "Platform brief",
+    drafts: "Draft starters"
+  };
+  outputTitle.textContent = titles[tab];
+}
+
+function copyCurrentOutput() {
+  const output = getCurrentOutput();
+
+  navigator.clipboard.writeText(output)
+    .then(() => showToast("Copied to clipboard"))
+    .catch(() => {
+      promptOutput.select();
+      document.execCommand("copy");
+      showToast("Copied to clipboard");
+    });
+}
+
+function getCurrentOutput() {
+  if (activeTab === "prompt") {
+    return promptOutput.value;
+  }
+
+  if (activeTab === "brief") {
+    return buildBriefMarkdown(state);
+  }
+
+  return buildDraftMarkdown(state);
+}
+
+function buildBriefMarkdown(data) {
+  return data.platforms.map((key) => {
+    const profile = platformProfiles[key];
+    return `## ${profile.label}
+
+Native shape: ${profile.format}
+Hook logic: ${profile.hookWhy}
+A/B opener: ${buildABVariant(data, key)}
+Best time: ${profile.bestTime}`;
+  }).join("\n\n");
+}
+
+function buildDraftMarkdown(data) {
+  return data.platforms.map((key) => {
+    const profile = platformProfiles[key];
+    return `## ${profile.label} Draft Starter
+
+${profile.draft(data)}`;
+  }).join("\n\n");
+}
+
+function downloadMarkdown() {
+  const name = (state.appName || "social-growth-brief").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
+  const markdown = `# ${state.appName || "Social Growth Brief"}
+
+${promptOutput.value}
+
+---
+
+${buildBriefMarkdown(state)}
+
+---
+
+${buildDraftMarkdown(state)}
+`;
+
+  const blob = new Blob([markdown], { type: "text/markdown" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `${name || "social-growth-brief"}.md`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+  showToast("Markdown downloaded");
+}
+
+function saveState() {
+  localStorage.setItem(storageKey, JSON.stringify(state));
+}
+
+function loadState() {
+  try {
+    const saved = localStorage.getItem(storageKey);
+    if (!saved) {
+      return structuredClone(sampleState);
+    }
+
+    return { ...structuredClone(sampleState), ...JSON.parse(saved) };
+  } catch {
+    return structuredClone(sampleState);
+  }
+}
+
+function showToast(message) {
+  toast.textContent = message;
+  toast.classList.add("is-visible");
+  clearTimeout(showToast.timeoutId);
+  showToast.timeoutId = setTimeout(() => {
+    toast.classList.remove("is-visible");
+  }, 2200);
+}

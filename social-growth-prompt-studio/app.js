@@ -60,6 +60,29 @@ const platformProfiles = {
   }
 };
 
+const platformDestinations = {
+  reddit: {
+    home: "https://www.reddit.com/",
+    compose: "https://www.reddit.com/submit"
+  },
+  linkedin: {
+    home: "https://www.linkedin.com/feed/"
+  },
+  reel: {
+    home: "https://www.instagram.com/"
+  },
+  tiktok: {
+    home: "https://www.tiktok.com/upload"
+  },
+  x: {
+    home: "https://twitter.com/compose/tweet",
+    compose: "https://twitter.com/intent/tweet"
+  },
+  threads: {
+    home: "https://www.threads.net/"
+  }
+};
+
 const sampleState = {
   appName: "ContextPilot",
   description: "ContextPilot helps solo founders and tiny SaaS teams turn scattered product updates, customer notes, and wins into platform-native social content without opening six different tools.",
@@ -76,7 +99,16 @@ const sampleState = {
   format: "Reddit: conversational post, no headers. LinkedIn: short punchy paragraphs, no bullet walls. Reel: 45-60 sec script with on-screen text cues.",
   cta: "what is your take?",
   promo: true,
-  enabledRules: [...rules]
+  enabledRules: [...rules],
+  publishPlatform: "linkedin",
+  publishAction: "post",
+  targetUrl: "",
+  targetContext: "A founder is asking whether small SaaS teams should post daily or focus on fewer, stronger updates.",
+  publishText: "",
+  publishTextEdited: false,
+  webhookUrl: "",
+  webhookStatus: "Not sent",
+  publishQueue: []
 };
 
 const emptyState = {
@@ -91,7 +123,16 @@ const emptyState = {
   format: "",
   cta: "what is your take?",
   promo: false,
-  enabledRules: [...rules]
+  enabledRules: [...rules],
+  publishPlatform: "linkedin",
+  publishAction: "post",
+  targetUrl: "",
+  targetContext: "",
+  publishText: "",
+  publishTextEdited: false,
+  webhookUrl: "",
+  webhookStatus: "Not sent",
+  publishQueue: []
 };
 
 const storageKey = "socialGrowthPromptStudio:v1";
@@ -101,6 +142,14 @@ const rulesGrid = document.querySelector("#rulesGrid");
 const promptOutput = document.querySelector("#promptOutput");
 const briefGrid = document.querySelector("#briefGrid");
 const draftStack = document.querySelector("#draftStack");
+const publishPlatform = document.querySelector("#publishPlatform");
+const publishAction = document.querySelector("#publishAction");
+const targetUrl = document.querySelector("#targetUrl");
+const targetContext = document.querySelector("#targetContext");
+const publishText = document.querySelector("#publishText");
+const webhookUrl = document.querySelector("#webhookUrl");
+const webhookStatus = document.querySelector("#webhookStatus");
+const publishQueue = document.querySelector("#publishQueue");
 const toast = document.querySelector("#toast");
 const outputTitle = document.querySelector("#outputTitle");
 
@@ -111,6 +160,7 @@ init();
 
 function init() {
   renderRules();
+  renderPublishPlatformOptions();
   applyState(state);
   renderFeatures();
   generate();
@@ -164,6 +214,23 @@ function bindEvents() {
 
   document.querySelector("#copyBtn").addEventListener("click", copyCurrentOutput);
   document.querySelector("#downloadBtn").addEventListener("click", downloadMarkdown);
+  publishPlatform.addEventListener("change", () => updatePublishControls(true));
+  publishAction.addEventListener("change", () => updatePublishControls(true));
+  targetUrl.addEventListener("input", () => updatePublishControls(false));
+  targetContext.addEventListener("input", () => updatePublishControls(!state.publishTextEdited));
+  webhookUrl.addEventListener("input", () => updatePublishControls(false));
+  publishText.addEventListener("input", () => {
+    state.publishText = publishText.value;
+    state.publishTextEdited = true;
+    saveState();
+  });
+  document.querySelector("#refreshPublishBtn").addEventListener("click", refreshPublishText);
+  document.querySelector("#copyPublishBtn").addEventListener("click", copyPublishText);
+  document.querySelector("#openTargetBtn").addEventListener("click", openTargetPage);
+  document.querySelector("#openComposeBtn").addEventListener("click", openComposePage);
+  document.querySelector("#sendWebhookBtn").addEventListener("click", sendWebhook);
+  document.querySelector("#addQueueBtn").addEventListener("click", addQueueItem);
+  publishQueue.addEventListener("click", handleQueueClick);
 }
 
 function renderRules() {
@@ -184,6 +251,16 @@ function renderRules() {
   });
 }
 
+function renderPublishPlatformOptions() {
+  publishPlatform.innerHTML = "";
+  Object.entries(platformProfiles).forEach(([key, profile]) => {
+    const option = document.createElement("option");
+    option.value = key;
+    option.textContent = profile.label;
+    publishPlatform.appendChild(option);
+  });
+}
+
 function applyState(nextState) {
   document.querySelector("#appName").value = nextState.appName || "";
   document.querySelector("#description").value = nextState.description || "";
@@ -196,6 +273,12 @@ function applyState(nextState) {
   document.querySelector("#promo").checked = Boolean(nextState.promo);
   document.querySelector("#featureSeed").value = "";
   document.querySelector("#benefitSeed").value = "";
+  publishPlatform.value = platformProfiles[nextState.publishPlatform] ? nextState.publishPlatform : emptyState.publishPlatform;
+  publishAction.value = nextState.publishAction || emptyState.publishAction;
+  targetUrl.value = nextState.targetUrl || "";
+  targetContext.value = nextState.targetContext || "";
+  webhookUrl.value = nextState.webhookUrl || "";
+  webhookStatus.textContent = nextState.webhookStatus || emptyState.webhookStatus;
 
   document.querySelectorAll(".platform-chip").forEach((button) => {
     button.classList.toggle("is-selected", nextState.platforms.includes(button.dataset.platform));
@@ -285,6 +368,10 @@ function generate() {
   promptOutput.value = prompt;
   renderBrief(state);
   renderDrafts(state);
+  if (!state.publishText || !state.publishTextEdited) {
+    state.publishText = buildPublishText(state);
+  }
+  renderPublish(state);
 }
 
 function buildPrompt(data) {
@@ -389,6 +476,307 @@ function renderDrafts(data) {
     article.append(title, pre);
     draftStack.appendChild(article);
   });
+}
+
+function renderPublish(data) {
+  publishPlatform.value = data.publishPlatform || emptyState.publishPlatform;
+  publishAction.value = data.publishAction || emptyState.publishAction;
+  targetUrl.value = data.targetUrl || "";
+  targetContext.value = data.targetContext || "";
+  publishText.value = data.publishText || buildPublishText(data);
+  webhookUrl.value = data.webhookUrl || "";
+  webhookStatus.textContent = data.webhookStatus || emptyState.webhookStatus;
+  renderQueue(data);
+}
+
+function updatePublishControls(rebuildText) {
+  state.publishPlatform = publishPlatform.value;
+  state.publishAction = publishAction.value;
+  state.targetUrl = targetUrl.value.trim();
+  state.targetContext = targetContext.value.trim();
+  state.webhookUrl = webhookUrl.value.trim();
+
+  if (rebuildText) {
+    state.publishText = buildPublishText(state);
+    state.publishTextEdited = false;
+    publishText.value = state.publishText;
+  }
+
+  saveState();
+}
+
+function refreshPublishText() {
+  updatePublishControls(false);
+  state.publishText = buildPublishText(state);
+  state.publishTextEdited = false;
+  publishText.value = state.publishText;
+  saveState();
+  showToast("Ready copy refreshed");
+}
+
+function buildPublishText(data) {
+  const platform = data.publishPlatform || data.platforms[0] || "linkedin";
+  const action = data.publishAction || "post";
+
+  if (action === "comment") {
+    return buildCommentDraft(data, platform);
+  }
+
+  if (action === "page-update") {
+    return buildPageUpdateDraft(data, platform);
+  }
+
+  return platformProfiles[platform].draft(data);
+}
+
+function buildCommentDraft(data, platform) {
+  const app = data.appName || "this app";
+  const context = data.targetContext ? `\n\nThe part I would add based on this context: ${shorten(data.targetContext, 180)}` : "";
+  const platformClose = {
+    reddit: "Curious if others have seen the same thing.",
+    linkedin: "Curious how other small teams are handling this.",
+    reel: "Worth turning this into a quick before/after example.",
+    tiktok: "This is the kind of thing I would test with a real workflow clip.",
+    x: "Feels like the constraint matters more than the posting volume.",
+    threads: "I keep seeing this with small teams too."
+  };
+
+  return `This is the part that usually gets missed: the issue is not just writing the post, it is translating the same idea for the room it lands in.${context}
+
+That is why ${app} starts with audience tension, platform norms, and 2-3 useful benefits before any draft gets written.
+
+${platformClose[platform] || data.cta}`;
+}
+
+function buildPageUpdateDraft(data, platform) {
+  const app = data.appName || "Product update";
+  const mainBenefit = data.features[0] ? `${data.features[0].feature}: ${data.features[0].benefit}` : data.goal || "A clearer way to turn product context into useful content.";
+  const platformLine = {
+    reddit: "Plain-language version for communities that care about specifics:",
+    linkedin: "Work-focused version for teams comparing process improvements:",
+    reel: "Visual version for a short demo or walkthrough:",
+    tiktok: "Fast version for a candid workflow clip:",
+    x: "Short version for a thread or launch note:",
+    threads: "Conversational version for a quick product update:"
+  };
+
+  return `${app} update
+
+${platformLine[platform] || "Platform-native version:"}
+
+${mainBenefit}
+
+Built for ${data.audience ? shorten(data.audience, 160) : "teams that want social content to sound useful instead of pasted everywhere"}.
+
+${data.cta}`;
+}
+
+function copyPublishText() {
+  updatePublishControls(false);
+  copyText(state.publishText || publishText.value).then(() => {
+    showToast("Ready copy copied");
+  });
+}
+
+function openTargetPage() {
+  updatePublishControls(false);
+  const url = normalizedUrl(state.targetUrl) || platformDestinations[state.publishPlatform].home;
+  openBrowserUrl(url);
+}
+
+function openComposePage() {
+  updatePublishControls(false);
+  const text = state.publishText || publishText.value;
+  copyText(text).catch(() => undefined);
+  openBrowserUrl(buildComposeUrl(state.publishPlatform, state.publishAction, text, state.targetUrl));
+  showToast("Copied and opened browser");
+}
+
+function buildComposeUrl(platform, action, text, target) {
+  const destination = platformDestinations[platform] || platformDestinations.linkedin;
+  const cleanTarget = normalizedUrl(target);
+
+  if (platform === "x" && destination.compose) {
+    const tweetId = action === "comment" ? extractTweetId(cleanTarget) : "";
+    const params = new URLSearchParams({ text });
+    if (tweetId) {
+      params.set("in_reply_to", tweetId);
+    }
+    return `${destination.compose}?${params.toString()}`;
+  }
+
+  if (platform === "reddit" && action === "post") {
+    const params = new URLSearchParams({
+      title: firstLine(text, 280),
+      text
+    });
+    if (cleanTarget) {
+      params.set("url", cleanTarget);
+    }
+    return `${destination.compose}?${params.toString()}`;
+  }
+
+  if (cleanTarget && action !== "post") {
+    return cleanTarget;
+  }
+
+  return destination.home;
+}
+
+async function sendWebhook() {
+  updatePublishControls(false);
+  const endpoint = normalizedUrl(state.webhookUrl);
+
+  if (!endpoint) {
+    showToast("Add a valid webhook endpoint");
+    return;
+  }
+
+  webhookStatus.textContent = "Sending";
+
+  try {
+    const response = await fetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(buildPublishPayload())
+    });
+    state.webhookStatus = response.ok ? `Sent (${response.status})` : `Failed (${response.status})`;
+  } catch {
+    state.webhookStatus = "Blocked or offline";
+  }
+
+  webhookStatus.textContent = state.webhookStatus;
+  saveState();
+  showToast(state.webhookStatus);
+}
+
+function buildPublishPayload(queueItem) {
+  const item = queueItem || {
+    platform: state.publishPlatform,
+    action: state.publishAction,
+    targetUrl: state.targetUrl,
+    targetContext: state.targetContext,
+    text: state.publishText || publishText.value
+  };
+
+  return {
+    appName: state.appName,
+    platform: platformProfiles[item.platform]?.label || item.platform,
+    action: item.action,
+    targetUrl: item.targetUrl,
+    targetContext: item.targetContext,
+    text: item.text,
+    promotionalDisclosure: state.promo,
+    generatedAt: new Date().toISOString()
+  };
+}
+
+function addQueueItem() {
+  updatePublishControls(false);
+  const text = (state.publishText || publishText.value).trim();
+
+  if (!text) {
+    showToast("Add ready copy first");
+    return;
+  }
+
+  state.publishQueue.unshift({
+    id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()),
+    platform: state.publishPlatform,
+    action: state.publishAction,
+    targetUrl: state.targetUrl,
+    targetContext: state.targetContext,
+    text,
+    createdAt: new Date().toISOString()
+  });
+
+  renderQueue(state);
+  saveState();
+  showToast("Added to queue");
+}
+
+function renderQueue(data) {
+  publishQueue.innerHTML = "";
+
+  if (!data.publishQueue.length) {
+    const empty = document.createElement("p");
+    empty.className = "queue-empty";
+    empty.textContent = "No queued posts yet.";
+    publishQueue.appendChild(empty);
+    return;
+  }
+
+  data.publishQueue.forEach((item) => {
+    const row = document.createElement("article");
+    row.className = "queue-item";
+    row.dataset.id = item.id;
+    row.innerHTML = `
+      <div class="queue-meta">
+        <span class="queue-pill">${escapeHTML(platformProfiles[item.platform]?.label || item.platform)}</span>
+        <span class="queue-pill">${escapeHTML(actionLabel(item.action))}</span>
+      </div>
+      <p class="queue-text">${escapeHTML(shorten(item.text, 360))}</p>
+      <div class="queue-actions">
+        <button class="ghost-btn" type="button" data-action="copy">Copy</button>
+        <button class="ghost-btn" type="button" data-action="open">Open</button>
+        <button class="ghost-btn" type="button" data-action="webhook">Send</button>
+        <button class="ghost-btn" type="button" data-action="remove">Remove</button>
+      </div>
+    `;
+    publishQueue.appendChild(row);
+  });
+}
+
+function handleQueueClick(event) {
+  const button = event.target.closest("button[data-action]");
+  const row = event.target.closest(".queue-item");
+  if (!button || !row) {
+    return;
+  }
+
+  const item = state.publishQueue.find((entry) => entry.id === row.dataset.id);
+  if (!item) {
+    return;
+  }
+
+  if (button.dataset.action === "copy") {
+    copyText(item.text).then(() => showToast("Queued copy copied"));
+  }
+
+  if (button.dataset.action === "open") {
+    copyText(item.text).catch(() => undefined);
+    openBrowserUrl(buildComposeUrl(item.platform, item.action, item.text, item.targetUrl));
+  }
+
+  if (button.dataset.action === "webhook") {
+    sendQueueWebhook(item);
+  }
+
+  if (button.dataset.action === "remove") {
+    state.publishQueue = state.publishQueue.filter((entry) => entry.id !== item.id);
+    renderQueue(state);
+    saveState();
+    showToast("Removed from queue");
+  }
+}
+
+async function sendQueueWebhook(item) {
+  const endpoint = normalizedUrl(state.webhookUrl);
+  if (!endpoint) {
+    showToast("Add a valid webhook endpoint");
+    return;
+  }
+
+  try {
+    const response = await fetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(buildPublishPayload(item))
+    });
+    showToast(response.ok ? `Sent (${response.status})` : `Failed (${response.status})`);
+  } catch {
+    showToast("Blocked or offline");
+  }
 }
 
 function buildABVariant(data, key) {
@@ -525,13 +913,84 @@ function shorten(text, maxLength) {
 }
 
 function escapeHTML(value) {
-  return value.replace(/[&<>"']/g, (character) => ({
+  return String(value).replace(/[&<>"']/g, (character) => ({
     "&": "&amp;",
     "<": "&lt;",
     ">": "&gt;",
     "\"": "&quot;",
     "'": "&#039;"
   })[character]);
+}
+
+function copyText(value) {
+  const text = String(value || "");
+
+  if (navigator.clipboard && window.isSecureContext) {
+    return navigator.clipboard.writeText(text).catch(() => fallbackCopy(text));
+  }
+
+  return fallbackCopy(text);
+}
+
+function fallbackCopy(text) {
+  const area = document.createElement("textarea");
+  area.value = text;
+  area.setAttribute("readonly", "");
+  area.style.position = "fixed";
+  area.style.left = "-9999px";
+  document.body.appendChild(area);
+  area.select();
+  document.execCommand("copy");
+  area.remove();
+  return Promise.resolve();
+}
+
+function normalizedUrl(value) {
+  const candidate = String(value || "").trim();
+
+  if (!candidate) {
+    return "";
+  }
+
+  try {
+    const url = new URL(candidate);
+    if (url.protocol === "http:" || url.protocol === "https:") {
+      return url.href;
+    }
+  } catch {
+    return "";
+  }
+
+  return "";
+}
+
+function openBrowserUrl(url) {
+  const opened = window.open(url, "_blank", "noopener,noreferrer");
+  if (!opened) {
+    showToast("Allow popups for browser handoff");
+  }
+}
+
+function extractTweetId(url) {
+  if (!url) {
+    return "";
+  }
+
+  const match = url.match(/(?:twitter\.com|x\.com)\/[^/]+\/status\/(\d+)/i);
+  return match ? match[1] : "";
+}
+
+function firstLine(text, maxLength) {
+  const line = String(text || "").split(/\r?\n/).find(Boolean) || "";
+  return shorten(line, maxLength);
+}
+
+function actionLabel(action) {
+  return {
+    post: "New post",
+    comment: "Comment or reply",
+    "page-update": "Page update"
+  }[action] || action;
 }
 
 function setActiveTab(tab) {
@@ -549,7 +1008,8 @@ function setActiveTab(tab) {
   const titles = {
     prompt: "Strategist prompt",
     brief: "Platform brief",
-    drafts: "Draft starters"
+    drafts: "Draft starters",
+    publish: "Publishing handoff"
   };
   outputTitle.textContent = titles[tab];
 }
@@ -557,13 +1017,7 @@ function setActiveTab(tab) {
 function copyCurrentOutput() {
   const output = getCurrentOutput();
 
-  navigator.clipboard.writeText(output)
-    .then(() => showToast("Copied to clipboard"))
-    .catch(() => {
-      promptOutput.select();
-      document.execCommand("copy");
-      showToast("Copied to clipboard");
-    });
+  copyText(output).then(() => showToast("Copied to clipboard"));
 }
 
 function getCurrentOutput() {
@@ -573,6 +1027,10 @@ function getCurrentOutput() {
 
   if (activeTab === "brief") {
     return buildBriefMarkdown(state);
+  }
+
+  if (activeTab === "publish") {
+    return buildPublishMarkdown(state);
   }
 
   return buildDraftMarkdown(state);
@@ -599,6 +1057,25 @@ ${profile.draft(data)}`;
   }).join("\n\n");
 }
 
+function buildPublishMarkdown(data) {
+  const payload = buildPublishPayload();
+  const queue = data.publishQueue.length
+    ? data.publishQueue.map((item) => `- ${platformProfiles[item.platform]?.label || item.platform} / ${actionLabel(item.action)}: ${firstLine(item.text, 120)}`).join("\n")
+    : "- No queued posts";
+
+  return `## Publishing Handoff
+
+Platform: ${payload.platform}
+Action: ${actionLabel(payload.action)}
+Target URL: ${payload.targetUrl || "None"}
+
+${payload.text}
+
+## Queue
+
+${queue}`;
+}
+
 function downloadMarkdown() {
   const name = (state.appName || "social-growth-brief").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
   const markdown = `# ${state.appName || "Social Growth Brief"}
@@ -612,6 +1089,10 @@ ${buildBriefMarkdown(state)}
 ---
 
 ${buildDraftMarkdown(state)}
+
+---
+
+${buildPublishMarkdown(state)}
 `;
 
   const blob = new Blob([markdown], { type: "text/markdown" });

@@ -155,6 +155,7 @@
             <button class="tab is-active" type="button" data-tab="prompt" role="tab" aria-selected="true">Prompt</button>
             <button class="tab" type="button" data-tab="brief" role="tab" aria-selected="false">Brief</button>
             <button class="tab" type="button" data-tab="drafts" role="tab" aria-selected="false">Drafts</button>
+            <button class="tab" type="button" data-tab="publish" role="tab" aria-selected="false">Publish</button>
           </div>
 
           <div class="output-view is-active" id="promptView" data-view="prompt">
@@ -167,6 +168,103 @@
 
           <div class="output-view" id="draftView" data-view="drafts">
             <div class="draft-stack" id="draftStack"></div>
+          </div>
+
+          <div class="output-view" id="publishView" data-view="publish">
+            <div class="publish-layout">
+              <article class="publish-card publish-main">
+                <h3>Browser Handoff</h3>
+                <div class="publish-grid">
+                  <label>
+                    Platform
+                    <select id="publishPlatform"></select>
+                  </label>
+                  <label>
+                    Action
+                    <select id="publishAction">
+                      <option value="post">New post</option>
+                      <option value="comment">Comment or reply</option>
+                      <option value="page-update">Page update</option>
+                    </select>
+                  </label>
+                </div>
+                <label>
+                  Target page or post URL
+                  <input id="targetUrl" placeholder="https://..." />
+                </label>
+                <label>
+                  Target context
+                  <textarea id="targetContext" rows="3" placeholder="Paste the post, page notes, or conversation context."></textarea>
+                </label>
+                <label>
+                  Ready copy
+                  <textarea id="publishText" rows="10"></textarea>
+                </label>
+                <div class="publish-actions">
+                  <button class="ghost-btn" id="refreshPublishBtn" type="button">
+                    <svg aria-hidden="true" viewBox="0 0 24 24">
+                      <path d="M3 12a9 9 0 1 0 3-6.7M3 4v6h6" />
+                    </svg>
+                    Refresh
+                  </button>
+                  <button class="ghost-btn" id="copyPublishBtn" type="button">
+                    <svg aria-hidden="true" viewBox="0 0 24 24">
+                      <path d="M8 8h10v12H8zM6 16H4V4h12v2" />
+                    </svg>
+                    Copy
+                  </button>
+                  <button class="ghost-btn" id="openTargetBtn" type="button">
+                    <svg aria-hidden="true" viewBox="0 0 24 24">
+                      <path d="M7 17 17 7M9 7h8v8" />
+                    </svg>
+                    Target
+                  </button>
+                  <button class="primary-btn" id="openComposeBtn" type="button">
+                    <svg aria-hidden="true" viewBox="0 0 24 24">
+                      <path d="M12 5v14M5 12h14" />
+                    </svg>
+                    Compose
+                  </button>
+                </div>
+              </article>
+
+              <article class="publish-card">
+                <h3>Webhook</h3>
+                <label>
+                  Endpoint
+                  <input id="webhookUrl" placeholder="https://hooks.example.com/social-publisher" />
+                </label>
+                <button class="primary-btn wide-btn" id="sendWebhookBtn" type="button">
+                  <svg aria-hidden="true" viewBox="0 0 24 24">
+                    <path d="M22 2 11 13M22 2l-7 20-4-9-9-4z" />
+                  </svg>
+                  Send
+                </button>
+                <dl class="status-list">
+                  <div>
+                    <dt>Browser</dt>
+                    <dd id="browserStatus">Ready</dd>
+                  </div>
+                  <div>
+                    <dt>Last Send</dt>
+                    <dd id="webhookStatus">Not sent</dd>
+                  </div>
+                </dl>
+              </article>
+
+              <article class="publish-card publish-queue-card">
+                <div class="card-heading-row">
+                  <h3>Queue</h3>
+                  <button class="ghost-btn" id="addQueueBtn" type="button">
+                    <svg aria-hidden="true" viewBox="0 0 24 24">
+                      <path d="M12 5v14M5 12h14" />
+                    </svg>
+                    Add
+                  </button>
+                </div>
+                <div class="publish-queue" id="publishQueue"></div>
+              </article>
+            </div>
           </div>
         </section>
       </main>

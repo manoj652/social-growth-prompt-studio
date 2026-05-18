@@ -369,7 +369,7 @@ svg {
 
 .tabs {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   border-bottom: 1px solid var(--line);
   background: var(--surface-strong);
 }
@@ -421,7 +421,8 @@ svg {
 }
 
 .brief-grid,
-.draft-stack {
+.draft-stack,
+.publish-layout {
   display: grid;
   gap: 12px;
   padding: 18px;
@@ -432,7 +433,8 @@ svg {
 }
 
 .brief-card,
-.draft-card {
+.draft-card,
+.publish-card {
   border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--surface);
@@ -440,7 +442,8 @@ svg {
 }
 
 .brief-card h3,
-.draft-card h3 {
+.draft-card h3,
+.publish-card h3 {
   margin: 0;
   padding: 12px 14px;
   border-bottom: 1px solid var(--line);
@@ -476,6 +479,142 @@ svg {
   color: var(--ink);
   font-family: Arial, Helvetica, sans-serif;
   line-height: 1.55;
+}
+
+.publish-layout {
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 0.45fr);
+  align-items: start;
+}
+
+.publish-main {
+  grid-row: span 2;
+}
+
+.publish-card {
+  display: grid;
+  gap: 12px;
+  padding-bottom: 14px;
+}
+
+.publish-card > label,
+.publish-card > .publish-grid,
+.publish-card > .publish-actions,
+.publish-card > .status-list,
+.publish-card > .card-heading-row,
+.publish-card > .publish-queue,
+.publish-card > .wide-btn {
+  margin-inline: 14px;
+}
+
+.publish-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.publish-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.wide-btn {
+  width: calc(100% - 28px);
+}
+
+.status-list {
+  margin-block: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.status-list div {
+  display: grid;
+  grid-template-columns: 90px minmax(0, 1fr);
+  gap: 10px;
+  padding: 9px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-strong);
+}
+
+.status-list dt {
+  color: var(--teal-dark);
+  font-size: 0.76rem;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.status-list dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.card-heading-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 0;
+}
+
+.card-heading-row h3 {
+  flex: 1;
+  margin-inline: -14px 0;
+  border-right: 1px solid var(--line);
+}
+
+.publish-queue {
+  display: grid;
+  gap: 10px;
+}
+
+.queue-empty,
+.queue-item {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-strong);
+}
+
+.queue-empty {
+  padding: 12px;
+  color: var(--muted);
+}
+
+.queue-item {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+}
+
+.queue-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.queue-pill {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 0 9px;
+  border-radius: 8px;
+  background: #e4f4ef;
+  color: var(--teal-dark);
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+
+.queue-text {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.queue-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .toast {
@@ -538,7 +677,9 @@ svg {
 
   .split-row,
   .settings-row,
-  .brief-grid {
+  .brief-grid,
+  .publish-layout,
+  .publish-grid {
     grid-template-columns: 1fr;
   }
 

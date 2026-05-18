@@ -7,6 +7,7 @@ A static web app for turning a structured product brief into platform-native soc
 - Builds a reusable strategist prompt from app context, audience, voice, platform, goal, angle, and content rules.
 - Generates platform-specific hook logic, A/B opening lines, and posting-time guidance.
 - Produces draft starters for Reddit, LinkedIn, Instagram Reels, TikTok, X, and Threads.
+- Adds a publish handoff workspace with post/comment/page-update copy, browser compose links, a queue, and optional webhook delivery.
 - Supports copy-to-clipboard, markdown export, sample data, reset, and local autosave.
 
 ## Run

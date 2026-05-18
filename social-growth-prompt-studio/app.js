@@ -93,6 +93,8 @@ const sampleState = {
   ],
   audience: "Solo founders and 2-5 person remote SaaS teams, aged 28-42, drowning in context switching between product, support, and content. They value speed, simplicity, and ROI. They are skeptical of AI hype but respond to concrete saved time and sharper messaging.",
   voice: "Direct, warm, and slightly witty, like a sharp colleague who skips the fluff. Never corporate. Never hype. Sounds like someone who uses the product daily.",
+  contextLinks: "https://contextpilot.example.com\nhttps://contextpilot.example.com/changelog",
+  linkContext: "Homepage notes: turns scattered product updates, customer notes, and wins into platform-native content. Changelog notes: added signal inbox, voice guardrails, and platform brief builder.",
   platforms: ["reddit", "linkedin", "reel"],
   goal: "Show how the app saves 10 hours a week by turning existing work into useful content, and make the claim feel real and earned.",
   angle: "Tell it as the story of a founder who almost quit posting because every platform punished copy-paste content.",
@@ -100,6 +102,12 @@ const sampleState = {
   cta: "what is your take?",
   promo: true,
   enabledRules: [...rules],
+  llmEndpoint: "",
+  llmModel: "",
+  llmTemperature: 0.7,
+  llmStatus: "Idle",
+  generatedBriefs: {},
+  generatedDrafts: {},
   publishPlatform: "linkedin",
   publishAction: "post",
   targetUrl: "",
@@ -117,6 +125,8 @@ const emptyState = {
   features: [],
   audience: "",
   voice: "",
+  contextLinks: "",
+  linkContext: "",
   platforms: ["reddit", "linkedin", "reel"],
   goal: "",
   angle: "",
@@ -124,6 +134,12 @@ const emptyState = {
   cta: "what is your take?",
   promo: false,
   enabledRules: [...rules],
+  llmEndpoint: "",
+  llmModel: "",
+  llmTemperature: 0.7,
+  llmStatus: "Idle",
+  generatedBriefs: {},
+  generatedDrafts: {},
   publishPlatform: "linkedin",
   publishAction: "post",
   targetUrl: "",
@@ -136,12 +152,20 @@ const emptyState = {
 };
 
 const storageKey = "socialGrowthPromptStudio:v1";
+const apiKeyStorageKey = "socialGrowthPromptStudio:llmApiKey";
 const form = document.querySelector("#briefForm");
 const featureList = document.querySelector("#featureList");
 const rulesGrid = document.querySelector("#rulesGrid");
 const promptOutput = document.querySelector("#promptOutput");
 const briefGrid = document.querySelector("#briefGrid");
 const draftStack = document.querySelector("#draftStack");
+const contextLinks = document.querySelector("#contextLinks");
+const linkContext = document.querySelector("#linkContext");
+const llmEndpoint = document.querySelector("#llmEndpoint");
+const llmModel = document.querySelector("#llmModel");
+const llmApiKey = document.querySelector("#llmApiKey");
+const llmTemperature = document.querySelector("#llmTemperature");
+const llmStatus = document.querySelector("#llmStatus");
 const publishPlatform = document.querySelector("#publishPlatform");
 const publishAction = document.querySelector("#publishAction");
 const targetUrl = document.querySelector("#targetUrl");
@@ -214,6 +238,8 @@ function bindEvents() {
 
   document.querySelector("#copyBtn").addEventListener("click", copyCurrentOutput);
   document.querySelector("#downloadBtn").addEventListener("click", downloadMarkdown);
+  document.querySelector("#fetchLinksBtn").addEventListener("click", fetchContextLinks);
+  document.querySelector("#llmGenerateBtn").addEventListener("click", generateWithLLM);
   publishPlatform.addEventListener("change", () => updatePublishControls(true));
   publishAction.addEventListener("change", () => updatePublishControls(true));
   targetUrl.addEventListener("input", () => updatePublishControls(false));
@@ -266,11 +292,18 @@ function applyState(nextState) {
   document.querySelector("#description").value = nextState.description || "";
   document.querySelector("#audience").value = nextState.audience || "";
   document.querySelector("#voice").value = nextState.voice || "";
+  contextLinks.value = nextState.contextLinks || "";
+  linkContext.value = nextState.linkContext || "";
   document.querySelector("#goal").value = nextState.goal || "";
   document.querySelector("#angle").value = nextState.angle || "";
   document.querySelector("#format").value = nextState.format || "";
   document.querySelector("#cta").value = nextState.cta || emptyState.cta;
   document.querySelector("#promo").checked = Boolean(nextState.promo);
+  llmEndpoint.value = nextState.llmEndpoint || "";
+  llmModel.value = nextState.llmModel || "";
+  llmTemperature.value = nextState.llmTemperature ?? emptyState.llmTemperature;
+  llmApiKey.value = sessionStorage.getItem(apiKeyStorageKey) || "";
+  llmStatus.textContent = nextState.llmStatus || emptyState.llmStatus;
   document.querySelector("#featureSeed").value = "";
   document.querySelector("#benefitSeed").value = "";
   publishPlatform.value = platformProfiles[nextState.publishPlatform] ? nextState.publishPlatform : emptyState.publishPlatform;
@@ -348,11 +381,17 @@ function syncStateFromForm() {
   state.description = document.querySelector("#description").value.trim();
   state.audience = document.querySelector("#audience").value.trim();
   state.voice = document.querySelector("#voice").value.trim();
+  state.contextLinks = contextLinks.value.trim();
+  state.linkContext = linkContext.value.trim();
   state.goal = document.querySelector("#goal").value.trim();
   state.angle = document.querySelector("#angle").value.trim();
   state.format = document.querySelector("#format").value.trim();
   state.cta = document.querySelector("#cta").value;
   state.promo = document.querySelector("#promo").checked;
+  state.llmEndpoint = llmEndpoint.value.trim();
+  state.llmModel = llmModel.value.trim();
+  state.llmTemperature = Number(llmTemperature.value || emptyState.llmTemperature);
+  sessionStorage.setItem(apiKeyStorageKey, llmApiKey.value.trim());
   state.platforms = [...document.querySelectorAll(".platform-chip.is-selected")].map((button) => button.dataset.platform);
   state.enabledRules = [...document.querySelectorAll(".rule-chip.is-selected")].map((button) => button.dataset.rule);
 
@@ -402,6 +441,15 @@ ${data.audience || "[Be specific. Include frustrations, what they value, what si
 
 ---
 
+SOURCE CONTEXT
+Links:
+${formatContextLinks(data.contextLinks)}
+
+Notes:
+${data.linkContext || "[Paste or fetch product page, docs, changelog, review, or competitor notes.]"}
+
+---
+
 BRAND VOICE
 ${data.voice || "[Direct, warm, and slightly witty. Never corporate. Never hype. Sounds like a real person who uses the product daily.]"}
 
@@ -431,6 +479,7 @@ function renderBrief(data) {
 
   data.platforms.forEach((key) => {
     const profile = platformProfiles[key];
+    const generated = data.generatedBriefs?.[key] || {};
     const card = document.createElement("article");
     card.className = "brief-card";
 
@@ -439,19 +488,19 @@ function renderBrief(data) {
       <dl>
         <div>
           <dt>Native Shape</dt>
-          <dd>${profile.format}</dd>
+          <dd>${escapeHTML(generated.format || profile.format)}</dd>
         </div>
         <div>
           <dt>Hook Logic</dt>
-          <dd>${profile.hookWhy}</dd>
+          <dd>${escapeHTML(generated.hookWhy || profile.hookWhy)}</dd>
         </div>
         <div>
           <dt>A/B Opener</dt>
-          <dd>${escapeHTML(buildABVariant(data, key))}</dd>
+          <dd>${escapeHTML(generated.abVariant || buildABVariant(data, key))}</dd>
         </div>
         <div>
           <dt>Best Time</dt>
-          <dd>${profile.bestTime}</dd>
+          <dd>${escapeHTML(generated.bestTime || profile.bestTime)}</dd>
         </div>
       </dl>
     `;
@@ -464,6 +513,7 @@ function renderDrafts(data) {
 
   data.platforms.forEach((key) => {
     const profile = platformProfiles[key];
+    const draftText = data.generatedDrafts?.[key] || profile.draft(data);
     const article = document.createElement("article");
     article.className = "draft-card";
 
@@ -471,11 +521,338 @@ function renderDrafts(data) {
     title.textContent = `${profile.label} draft starter`;
 
     const pre = document.createElement("pre");
-    pre.textContent = profile.draft(data);
+    pre.textContent = draftText;
 
     article.append(title, pre);
     draftStack.appendChild(article);
   });
+}
+
+async function fetchContextLinks() {
+  syncStateFromForm();
+  const urls = parseUrls(state.contextLinks);
+
+  if (!urls.length) {
+    showToast("Add at least one context link");
+    return;
+  }
+
+  setLlmStatus("Fetching links");
+  const notes = [];
+
+  for (const url of urls.slice(0, 6)) {
+    notes.push(await fetchReadableContext(url));
+  }
+
+  state.linkContext = notes.join("\n\n");
+  linkContext.value = state.linkContext;
+  setLlmStatus("Links fetched");
+  saveState();
+  showToast("Link notes updated");
+}
+
+async function fetchReadableContext(url) {
+  try {
+    const response = await fetch(url, { mode: "cors" });
+    if (!response.ok) {
+      return `[${url}]\nUnable to fetch: HTTP ${response.status}`;
+    }
+
+    const contentType = response.headers.get("content-type") || "";
+    const text = await response.text();
+
+    if (contentType.includes("text/html")) {
+      return `[${url}]\n${extractReadableHtml(text)}`;
+    }
+
+    return `[${url}]\n${shorten(cleanWhitespace(text), 1600)}`;
+  } catch {
+    return `[${url}]\nUnable to fetch in browser. Paste notes manually or use a CORS-enabled/local proxy.`;
+  }
+}
+
+function extractReadableHtml(html) {
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  const title = cleanWhitespace(doc.querySelector("title")?.textContent || "");
+  const description = cleanWhitespace(doc.querySelector('meta[name="description"]')?.getAttribute("content") || "");
+  const headings = [...doc.querySelectorAll("h1, h2")]
+    .map((node) => cleanWhitespace(node.textContent || ""))
+    .filter(Boolean)
+    .slice(0, 8)
+    .join(" | ");
+  const paragraphs = [...doc.querySelectorAll("p, li")]
+    .map((node) => cleanWhitespace(node.textContent || ""))
+    .filter((text) => text.length > 35)
+    .slice(0, 12)
+    .join("\n");
+
+  return shorten(`Title: ${title}\nDescription: ${description}\nHeadings: ${headings}\nNotes:\n${paragraphs}`, 2200);
+}
+
+async function generateWithLLM() {
+  syncStateFromForm();
+
+  if (!state.llmEndpoint || !state.llmModel) {
+    setLlmStatus("Add endpoint and model");
+    showToast("Add endpoint and model");
+    return;
+  }
+
+  setLlmStatus("Generating");
+
+  try {
+    const response = await callChatCompletion(true);
+    const result = parseLlmJson(extractAssistantText(response));
+    applyLlmResult(result);
+    setLlmStatus("Generated");
+    showToast("LLM content applied");
+  } catch (error) {
+    if (error.retryWithoutJsonMode) {
+      try {
+        const response = await callChatCompletion(false);
+        const result = parseLlmJson(extractAssistantText(response));
+        applyLlmResult(result);
+        setLlmStatus("Generated");
+        showToast("LLM content applied");
+        return;
+      } catch (retryError) {
+        setLlmStatus(retryError.message || "LLM failed");
+        showToast("LLM failed");
+        return;
+      }
+    }
+
+    setLlmStatus(error.message || "LLM failed");
+    showToast("LLM failed");
+  }
+}
+
+async function callChatCompletion(useJsonMode) {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 60000);
+  const apiKey = sessionStorage.getItem(apiKeyStorageKey) || "";
+  const headers = { "Content-Type": "application/json" };
+
+  if (apiKey) {
+    headers.Authorization = `Bearer ${apiKey}`;
+  }
+
+  const body = {
+    model: state.llmModel,
+    messages: buildLlmMessages(state),
+    temperature: clamp(Number(state.llmTemperature), 0, 1.5)
+  };
+
+  if (useJsonMode) {
+    body.response_format = { type: "json_object" };
+  }
+
+  try {
+    const response = await fetch(state.llmEndpoint, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(body),
+      signal: controller.signal
+    });
+    const text = await response.text();
+
+    if (!response.ok) {
+      if (useJsonMode && response.status >= 400 && response.status < 500) {
+        const error = new Error("Retrying without JSON mode");
+        error.retryWithoutJsonMode = true;
+        throw error;
+      }
+
+      throw new Error(`LLM error ${response.status}`);
+    }
+
+    return JSON.parse(text);
+  } catch (error) {
+    if (error.retryWithoutJsonMode) {
+      throw error;
+    }
+
+    if (error.name === "AbortError") {
+      throw new Error("LLM timed out");
+    }
+
+    throw new Error(error.message || "Endpoint blocked or offline");
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
+function buildLlmMessages(data) {
+  const platforms = data.platforms.map((key) => platformProfiles[key].label).join(", ");
+  return [
+    {
+      role: "system",
+      content: "You are an expert organic social media strategist. Return only valid JSON. No markdown. No code fences."
+    },
+    {
+      role: "user",
+      content: `Create platform-native social content from this app brief and source context.
+
+Return JSON with this shape:
+{
+  "appName": "string",
+  "description": "string",
+  "features": [{"feature": "string", "benefit": "string"}],
+  "audience": "string",
+  "voice": "string",
+  "goal": "string",
+  "angle": "string",
+  "format": "string",
+  "briefs": {
+    "linkedin": {"format": "string", "hookWhy": "string", "abVariant": "string", "bestTime": "string"}
+  },
+  "drafts": {"linkedin": "string"},
+  "publishText": "string"
+}
+
+Use these selected platform keys exactly where relevant: ${data.platforms.join(", ")}.
+Selected platform labels: ${platforms}.
+
+APP NAME
+${data.appName || "[unknown]"}
+
+DESCRIPTION
+${data.description || "[unknown]"}
+
+FEATURES
+${data.features.map((item) => `- ${item.feature}: ${item.benefit}`).join("\n") || "[none]"}
+
+AUDIENCE
+${data.audience || "[unknown]"}
+
+VOICE
+${data.voice || "[unknown]"}
+
+GOAL
+${data.goal || "[unknown]"}
+
+ANGLE
+${data.angle || "[unknown]"}
+
+FORMAT
+${data.format || "[unknown]"}
+
+CONTENT RULES
+${data.enabledRules.map((rule) => `- ${rule}`).join("\n")}
+
+CONTEXT LINKS
+${formatContextLinks(data.contextLinks)}
+
+LINK NOTES
+${data.linkContext || "[none]"}`
+    }
+  ];
+}
+
+function extractAssistantText(payload) {
+  if (payload.choices?.[0]?.message?.content) {
+    return payload.choices[0].message.content;
+  }
+
+  if (payload.output_text) {
+    return payload.output_text;
+  }
+
+  if (Array.isArray(payload.output)) {
+    return payload.output
+      .flatMap((item) => item.content || [])
+      .map((item) => item.text || "")
+      .join("\n");
+  }
+
+  return JSON.stringify(payload);
+}
+
+function parseLlmJson(text) {
+  const cleaned = String(text || "")
+    .trim()
+    .replace(/^```(?:json)?/i, "")
+    .replace(/```$/i, "")
+    .trim();
+  const start = cleaned.indexOf("{");
+  const end = cleaned.lastIndexOf("}");
+
+  if (start === -1 || end === -1 || end <= start) {
+    throw new Error("LLM returned no JSON");
+  }
+
+  return JSON.parse(cleaned.slice(start, end + 1));
+}
+
+function applyLlmResult(result) {
+  state.appName = safeString(result.appName) || state.appName;
+  state.description = safeString(result.description) || state.description;
+  state.audience = safeString(result.audience) || state.audience;
+  state.voice = safeString(result.voice) || state.voice;
+  state.goal = safeString(result.goal) || state.goal;
+  state.angle = safeString(result.angle) || state.angle;
+  state.format = safeString(result.format) || state.format;
+
+  if (Array.isArray(result.features) && result.features.length) {
+    state.features = result.features
+      .map((item) => ({
+        feature: safeString(item.feature),
+        benefit: safeString(item.benefit)
+      }))
+      .filter((item) => item.feature && item.benefit)
+      .slice(0, 6);
+  }
+
+  state.generatedBriefs = normalizePlatformMap(result.briefs, normalizeBrief);
+  state.generatedDrafts = normalizePlatformMap(result.drafts, safeString);
+
+  if (safeString(result.publishText)) {
+    state.publishText = safeString(result.publishText);
+    state.publishTextEdited = false;
+  } else {
+    state.publishText = buildPublishText(state);
+    state.publishTextEdited = false;
+  }
+
+  applyState(state);
+  renderFeatures();
+  generate();
+  saveState();
+}
+
+function normalizePlatformMap(value, normalizer) {
+  const output = {};
+  if (!value || typeof value !== "object") {
+    return output;
+  }
+
+  Object.keys(platformProfiles).forEach((key) => {
+    const normalized = normalizer(value[key]);
+    if (normalized && (typeof normalized !== "object" || Object.keys(normalized).length)) {
+      output[key] = normalized;
+    }
+  });
+
+  return output;
+}
+
+function normalizeBrief(value) {
+  if (!value || typeof value !== "object") {
+    return null;
+  }
+
+  return {
+    format: safeString(value.format),
+    hookWhy: safeString(value.hookWhy),
+    abVariant: safeString(value.abVariant),
+    bestTime: safeString(value.bestTime)
+  };
+}
+
+function setLlmStatus(message) {
+  state.llmStatus = message;
+  llmStatus.textContent = message;
+  saveState();
 }
 
 function renderPublish(data) {
@@ -524,6 +901,10 @@ function buildPublishText(data) {
 
   if (action === "page-update") {
     return buildPageUpdateDraft(data, platform);
+  }
+
+  if (data.generatedDrafts?.[platform]) {
+    return data.generatedDrafts[platform];
   }
 
   return platformProfiles[platform].draft(data);
@@ -905,6 +1286,34 @@ function softCaption(data) {
   return `${app} turns product context into platform-native content briefs. ${data.cta}`;
 }
 
+function parseUrls(value) {
+  return [...new Set(String(value || "")
+    .split(/\s+/)
+    .map((item) => normalizedUrl(item))
+    .filter(Boolean))];
+}
+
+function formatContextLinks(value) {
+  const urls = parseUrls(value);
+  return urls.length ? urls.map((url) => `- ${url}`).join("\n") : "[none]";
+}
+
+function cleanWhitespace(value) {
+  return String(value || "").replace(/\s+/g, " ").trim();
+}
+
+function safeString(value) {
+  return cleanWhitespace(value);
+}
+
+function clamp(value, min, max) {
+  if (Number.isNaN(value)) {
+    return min;
+  }
+
+  return Math.min(max, Math.max(min, value));
+}
+
 function shorten(text, maxLength) {
   if (text.length <= maxLength) {
     return text;
@@ -1039,21 +1448,23 @@ function getCurrentOutput() {
 function buildBriefMarkdown(data) {
   return data.platforms.map((key) => {
     const profile = platformProfiles[key];
+    const generated = data.generatedBriefs?.[key] || {};
     return `## ${profile.label}
 
-Native shape: ${profile.format}
-Hook logic: ${profile.hookWhy}
-A/B opener: ${buildABVariant(data, key)}
-Best time: ${profile.bestTime}`;
+Native shape: ${generated.format || profile.format}
+Hook logic: ${generated.hookWhy || profile.hookWhy}
+A/B opener: ${generated.abVariant || buildABVariant(data, key)}
+Best time: ${generated.bestTime || profile.bestTime}`;
   }).join("\n\n");
 }
 
 function buildDraftMarkdown(data) {
   return data.platforms.map((key) => {
     const profile = platformProfiles[key];
+    const draftText = data.generatedDrafts?.[key] || profile.draft(data);
     return `## ${profile.label} Draft Starter
 
-${profile.draft(data)}`;
+${draftText}`;
   }).join("\n\n");
 }
 

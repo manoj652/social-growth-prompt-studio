@@ -286,6 +286,18 @@ select:focus {
   align-items: end;
 }
 
+.inline-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.llm-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(120px, 0.35fr);
+  gap: 10px;
+}
+
 .switch-row {
   min-height: 42px;
   grid-template-columns: 18px minmax(0, 1fr);
@@ -550,6 +562,10 @@ svg {
   overflow-wrap: anywhere;
 }
 
+.compact-status {
+  margin: 0;
+}
+
 .card-heading-row {
   display: flex;
   align-items: center;
@@ -677,6 +693,7 @@ svg {
 
   .split-row,
   .settings-row,
+  .llm-grid,
   .brief-grid,
   .publish-layout,
   .publish-grid {
